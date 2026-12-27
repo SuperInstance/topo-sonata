@@ -5,7 +5,7 @@
 ```
 topo-sonata
 ├── Chords are simplices (vertices = notes, edges = intervals, triangles = triads)
-├── Chord progressions are simplicial complexes filtered by voice-leading distance
+├── Chord progressions are simplicial complexes filtered by chord order
 ├── Persistent homology detects "holes" in harmonic space
 ├── Unresolved tension = a topological hole
 └── Genre classification via Betti numbers
@@ -15,7 +15,7 @@ topo-sonata
 
 Music has topology. A chord progression traces a path through harmonic space. When that path doesn't close — when there's unresolved dissonance — it creates a literal hole in the simplicial complex. Persistent homology finds these holes. The Betti numbers tell you how many there are, and the persistence barcodes tell you how stubborn they are.
 
-**Long bar = persistent dissonance. A perfect authentic cadence kills H₁.**
+**Long bar = persistent dissonance.**
 
 ## Modules
 
@@ -28,7 +28,7 @@ Music has topology. A chord progression traces a path through harmonic space. Wh
 | Triad                 | Triangle (2-simplex)   |
 | Seventh chord         | Tetrahedron (3-simplex)|
 
-Chord progressions become simplicial complexes. Voice-leading distance provides the filtration.
+Chord progressions become simplicial complexes. The order of the chords provides the filtration.
 
 ### `persistence_tension` — Persistent Homology of Harmonic Space
 
@@ -51,24 +51,26 @@ Computes H₀, H₁, H₂ via boundary matrix reduction (Gaussian elimination fr
 | Jazz      | [1, 3, 1]  | Extended harmony (9ths, 13ths) = complex simplicial structure |
 | Atonal    | [2, 4, 2]  | Chromatic, disconnected — topological chaos             |
 
-Classification uses minimum L¹ distance to canonical Betti fingerprints.
+Classification uses the nearest L¹ distance to these hand-written numbers. They are not learned from music. Drone and Blues tie with Pop and Classical and are never returned.
 
 ### `filtration_cadence` — Cadences That Kill Homology Classes
 
-The **perfect authentic cadence** is a topological operation: it adds simplices that fill the 1-dimensional holes, sending H₁ → 0. The V→I resolution isn't just a convention — it's the simplest chord change that provably eliminates all loops in the harmonic space.
+`generate_cadence` appends one chord (the last one, a semitone down) when there is a loop. That does not promise to remove it: check with `cadence_kills_h1`.
 
 ### `voice_lead` — Voice-Leading as Vietoris-Rips Complexes
 
-Points in the space are chords. Two chords are ε-connected if their voice-leading distance ≤ ε. The Vietoris-Rips complex VR(ε) has a simplex for every clique. Minimal voice-leading = geodesic in filtration space (Dijkstra on the VR complex).
+Points in the space are chords. Two chords are ε-connected if their voice-leading distance ≤ ε. The Vietoris-Rips complex VR(ε) has a simplex for every clique. `vietoris_rips` returns `None` above 20,000 simplices. `minimal_voice_leading` is Dijkstra over all the chords you give it.
 
 ### `contrapuntal` — Counterpoint as Cocycle Conditions
 
-Forbidden parallels (P5, P8) are cocycle obstructions on the chord complex. Each violation is a non-vanishing cocycle. The total count of violations measures contrapuntal "incorrectness" topologically.
+Forbidden parallels (P5, P8). The position of a note in `notes` is its voice, so
+give MIDI note numbers in a fixed voice order. A violation is one pair of voices
+that holds a fifth or an octave while both move the same way.
 
 ## Core Types
 
 ```rust
-struct Chord { notes: Vec<u32> }                                    // MIDI pitch classes
+struct Chord { notes: Vec<u32> }                                    // pitch classes or MIDI numbers
 struct SimplicialComplex { simplices: Vec<Vec<usize>>, dimension: usize }
 struct PersistenceBarcode { dimension: usize, bars: Vec<(f64, f64)> }
 struct BettiSequence { betti: Vec<usize> }                          // [H₀, H₁, H₂]
@@ -132,7 +134,7 @@ Chord progression
   Simplicial Complex (pitch classes = vertices)
        │
        ▼
-  Filtration (voice-leading distance)
+  Filtration (chord order)
        │
        ▼
   Boundary Matrix Reduction (Gaussian elimination, mod 2)
@@ -151,7 +153,7 @@ cargo build
 cargo test
 ```
 
-55 tests covering:
+Tests cover:
 - Chord-as-simplex construction and normalisation
 - Simplicial complex from chord progressions
 - Betti numbers for canonical complexes (point, edge, triangle, sphere, tetrahedron)

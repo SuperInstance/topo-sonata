@@ -6,6 +6,10 @@
 //! Unresolved tension is literally a topological hole. Genre classification
 //! via Betti numbers.
 
+// Index loops read more clearly in the matrix code.
+#![allow(clippy::needless_range_loop)]
+#![cfg_attr(test, allow(clippy::len_zero, clippy::cloned_ref_to_slice_refs))]
+
 pub mod contrapuntal;
 pub mod filtration_cadence;
 pub mod genre_betti;

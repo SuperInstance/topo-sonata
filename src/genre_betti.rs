@@ -125,7 +125,12 @@ pub fn betti_distance(a: &BettiSequence, b: &BettiSequence) -> f64 {
 ///
 /// Returns the genre whose fingerprint is closest (minimum L1 distance)
 /// to the given Betti sequence.
+/// The nearest entry of a hand-written table. `Drone` and `Blues` share their
+/// numbers with `Pop` and `Classical`, so they are never returned.
 pub fn classify_genre(betti: &BettiSequence) -> Genre {
+    if betti.betti.iter().all(|&b| b == 0) {
+        return Genre::Unknown;
+    }
     let genres = [
         Genre::Pop,
         Genre::Jazz,

@@ -10,61 +10,54 @@ use crate::persistence_tension::betti_numbers;
 use crate::simplicial_chord::voice_leading_distance;
 use crate::{Chord, SimplicialComplex};
 
+/// Most simplices `vietoris_rips` will build. Their number can double with
+/// each added chord.
+pub const MAX_SIMPLICES: usize = 20_000;
+
 /// Build a Vietoris-Rips complex from a set of chords with radius ε.
 ///
-/// Two chords are connected if their voice-leading distance ≤ ε.
-/// A set of chords forms a simplex if all pairs are within ε.
-pub fn vietoris_rips(chords: &[Chord], epsilon: f64) -> SimplicialComplex {
+/// Two chords are connected if their voice-leading distance ≤ ε, and a set of
+/// chords forms a simplex if all pairs are connected. `None` when ε is NaN or
+/// there would be more than `MAX_SIMPLICES` simplices.
+pub fn vietoris_rips(chords: &[Chord], epsilon: f64) -> Option<SimplicialComplex> {
     let n = chords.len();
-    if n == 0 {
-        return SimplicialComplex {
-            simplices: vec![],
-            dimension: 0,
-        };
+    if epsilon.is_nan() || n > MAX_SIMPLICES {
+        return None;
     }
+    // Compared pair by pair, so that no n-by-n table is allocated.
+    let adjacent = |i: usize, j: usize| voice_leading_distance(&chords[i], &chords[j]) <= epsilon;
 
-    // Compute pairwise distances
-    let mut dist = vec![vec![0.0; n]; n];
-    for i in 0..n {
-        for j in (i + 1)..n {
-            let d = voice_leading_distance(&chords[i], &chords[j]);
-            dist[i][j] = d;
-            dist[j][i] = d;
-        }
-    }
-
-    // Build adjacency: connected if distance ≤ epsilon
-    let adjacent = |i: usize, j: usize| -> bool { dist[i][j] <= epsilon };
-
-    let mut simplices: Vec<Vec<usize>> = Vec::new();
-
-    // Add all 0-simplices (individual chords)
-    for i in 0..n {
-        simplices.push(vec![i]);
-    }
-
-    // Add all 1-simplices (edges)
-    for i in 0..n {
-        for j in (i + 1)..n {
+    let mut later: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut edges = 0;
+    for (i, neighbours) in later.iter_mut().enumerate() {
+        for j in i + 1..n {
             if adjacent(i, j) {
-                simplices.push(vec![i, j]);
+                neighbours.push(j);
+                edges += 1;
+                if edges > MAX_SIMPLICES {
+                    return None;
+                }
             }
         }
     }
 
-    // Add higher simplices: check all subsets for clique property
-    for size in 3..=n {
-        let mut subset: Vec<usize> = (0..size).collect();
-        loop {
-            // Check if this subset forms a clique
-            let is_clique = (0..subset.len())
-                .all(|i| (i + 1..subset.len()).all(|j| adjacent(subset[i], subset[j])));
-            if is_clique {
-                simplices.push(subset.clone());
-            }
-            // Advance to next combination
-            if !next_combination(&mut subset, n) {
-                break;
+    // Each clique grows only by later vertices, so each is built once.
+    let mut simplices: Vec<Vec<usize>> = (0..n).map(|i| vec![i]).collect();
+    let mut next = 0;
+    while next < simplices.len() {
+        let clique = simplices[next].clone();
+        next += 1;
+        for &v in &later[clique[clique.len() - 1]] {
+            if clique[..clique.len() - 1]
+                .iter()
+                .all(|&u| later[u].binary_search(&v).is_ok())
+            {
+                let mut bigger = clique.clone();
+                bigger.push(v);
+                simplices.push(bigger);
+                if simplices.len() > MAX_SIMPLICES {
+                    return None;
+                }
             }
         }
     }
@@ -76,27 +69,10 @@ pub fn vietoris_rips(chords: &[Chord], epsilon: f64) -> SimplicialComplex {
         .max()
         .unwrap_or(0);
 
-    SimplicialComplex {
+    Some(SimplicialComplex {
         simplices,
         dimension,
-    }
-}
-
-/// Advance a combination to the next one. Returns false if already the last.
-fn next_combination(comb: &mut Vec<usize>, n: usize) -> bool {
-    let k = comb.len();
-    let mut i = k as i32 - 1;
-    while i >= 0 {
-        if comb[i as usize] < n - k + (i as usize) {
-            comb[i as usize] += 1;
-            for j in (i as usize + 1)..k {
-                comb[j] = comb[j - 1] + 1;
-            }
-            return true;
-        }
-        i -= 1;
-    }
-    false
+    })
 }
 
 /// Find the minimal voice-leading path between two chords through a space.
@@ -173,9 +149,8 @@ pub fn minimal_voice_leading(start: &Chord, end: &Chord, space: &[Chord]) -> Vec
 /// Compute the topological complexity of a voice-leading space.
 ///
 /// Returns the Betti numbers of the Vietoris-Rips complex.
-pub fn voice_leading_topology(chords: &[Chord], epsilon: f64) -> crate::BettiSequence {
-    let complex = vietoris_rips(chords, epsilon);
-    betti_numbers(&complex)
+pub fn voice_leading_topology(chords: &[Chord], epsilon: f64) -> Option<crate::BettiSequence> {
+    vietoris_rips(chords, epsilon).map(|complex| betti_numbers(&complex))
 }
 
 #[cfg(test)]
@@ -191,7 +166,7 @@ mod tests {
             notes: vec![2, 5, 9],
         };
         // With small epsilon, only isolated points
-        let vr = vietoris_rips(&[c.clone(), dm.clone()], 0.5);
+        let vr = vietoris_rips(&[c.clone(), dm.clone()], 0.5).unwrap();
         assert_eq!(vr.simplices.len(), 2); // just two points
         assert_eq!(vr.dimension, 0);
     }
@@ -205,7 +180,7 @@ mod tests {
             notes: vec![0, 4, 9],
         };
         // Distance between C and Am is 2.0
-        let vr = vietoris_rips(&[c, am], 3.0);
+        let vr = vietoris_rips(&[c, am], 3.0).unwrap();
         assert!(vr.simplices.len() >= 3); // two points + edge
         assert_eq!(vr.dimension, 1);
     }
@@ -222,7 +197,7 @@ mod tests {
             notes: vec![2, 5, 9],
         };
         // C↔Am: 2.0, C↔Dm: larger, Am↔Dm: some distance
-        let vr = vietoris_rips(&[c, am, dm], 6.0);
+        let vr = vietoris_rips(&[c, am, dm], 6.0).unwrap();
         // With epsilon=6, all pairs should connect → triangle
         assert!(vr.simplices.iter().any(|s| s.len() == 3));
     }
@@ -274,14 +249,14 @@ mod tests {
         let f = Chord {
             notes: vec![5, 9, 0],
         };
-        let betti = voice_leading_topology(&[c, am, dm, f], 3.0);
+        let betti = voice_leading_topology(&[c, am, dm, f], 3.0).unwrap();
         // With reasonable epsilon, should be connected → β₀ = 1
         assert_eq!(betti.betti[0], 1);
     }
 
     #[test]
     fn test_empty_vr() {
-        let vr = vietoris_rips(&[], 1.0);
+        let vr = vietoris_rips(&[], 1.0).unwrap();
         assert_eq!(vr.simplices.len(), 0);
     }
 
@@ -290,7 +265,7 @@ mod tests {
         let c = Chord {
             notes: vec![0, 4, 7],
         };
-        let vr = vietoris_rips(&[c], 1.0);
+        let vr = vietoris_rips(&[c], 1.0).unwrap();
         assert_eq!(vr.simplices.len(), 1); // just the point itself
     }
 }
