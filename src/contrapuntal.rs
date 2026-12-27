@@ -128,7 +128,9 @@ mod tests {
 
     #[test]
     fn test_chord_intervals_c_major() {
-        let c = Chord { notes: vec![0, 4, 7] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
         let intervals = chord_intervals(&c);
         assert_eq!(intervals.len(), 3);
         assert!(intervals.iter().any(|i| i.interval == 4));
@@ -145,8 +147,12 @@ mod tests {
 
     #[test]
     fn test_no_parallel_fifths() {
-        let c = Chord { notes: vec![0, 4, 7] };
-        let am = Chord { notes: vec![0, 4, 9] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let am = Chord {
+            notes: vec![0, 4, 9],
+        };
         assert!(!check_parallel_fifths(&c, &am));
     }
 
@@ -165,8 +171,12 @@ mod tests {
 
     #[test]
     fn test_check_counterpoint_clean() {
-        let c = Chord { notes: vec![0, 4, 7] };
-        let f = Chord { notes: vec![0, 5, 9] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let f = Chord {
+            notes: vec![0, 5, 9],
+        };
         let violations = check_counterpoint(&c, &f);
         assert!(violations.is_empty() || violations.len() < 3);
     }
@@ -187,15 +197,14 @@ mod tests {
             Chord { notes: vec![4, 7] },
         ];
         let results = check_progression(&chords);
-        assert!(results.iter().any(|(i, v)| *i == 0 && v.contains(&CounterpointViolation::ParallelFifths)));
+        assert!(results
+            .iter()
+            .any(|(i, v)| *i == 0 && v.contains(&CounterpointViolation::ParallelFifths)));
     }
 
     #[test]
     fn test_cocycle_violations_count() {
-        let chords = vec![
-            Chord { notes: vec![0, 7] },
-            Chord { notes: vec![2, 9] },
-        ];
+        let chords = vec![Chord { notes: vec![0, 7] }, Chord { notes: vec![2, 9] }];
         let count = cocycle_violations(&chords);
         assert!(count >= 1);
     }
@@ -203,8 +212,12 @@ mod tests {
     #[test]
     fn test_clean_progression_zero_violations() {
         let chords = vec![
-            Chord { notes: vec![0, 4, 7] },
-            Chord { notes: vec![0, 4, 9] },
+            Chord {
+                notes: vec![0, 4, 7],
+            },
+            Chord {
+                notes: vec![0, 4, 9],
+            },
         ];
         let violations = cocycle_violations(&chords);
         assert_eq!(violations, 0);

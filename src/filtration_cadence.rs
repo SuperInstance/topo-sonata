@@ -37,9 +37,7 @@ pub fn build_filtration(chords: &[Chord]) -> Filtration {
 
         // Find the earliest chord that contains all these pitch classes
         for (chord_idx, chord) in chords.iter().enumerate() {
-            let contains_all = simplex_pcs
-                .iter()
-                .all(|pc| chord.notes.contains(pc));
+            let contains_all = simplex_pcs.iter().all(|pc| chord.notes.contains(pc));
             if contains_all {
                 let val = chord_idx as f64;
                 if val < values[simp_idx] {
@@ -125,8 +123,16 @@ pub fn cadence_kills_h1(before: &[Chord], after: &[Chord]) -> bool {
     let complex_after = progression_to_complex(after);
     let betti_after = betti_numbers(&complex_after);
 
-    let h1_before = if betti_before.betti.len() > 1 { betti_before.betti[1] } else { 0 };
-    let h1_after = if betti_after.betti.len() > 1 { betti_after.betti[1] } else { 0 };
+    let h1_before = if betti_before.betti.len() > 1 {
+        betti_before.betti[1]
+    } else {
+        0
+    };
+    let h1_after = if betti_after.betti.len() > 1 {
+        betti_after.betti[1]
+    } else {
+        0
+    };
 
     h1_after < h1_before
 }
@@ -137,7 +143,9 @@ mod tests {
 
     #[test]
     fn test_build_filtration_single_chord() {
-        let c = Chord { notes: vec![0, 4, 7] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
         let filt = build_filtration(&[c]);
         assert!(filt.values.iter().all(|&v| v == 0.0));
         assert_eq!(filt.complex.simplices.len(), 7);
@@ -145,8 +153,12 @@ mod tests {
 
     #[test]
     fn test_build_filtration_two_chords() {
-        let c = Chord { notes: vec![0, 4, 7] };
-        let g = Chord { notes: vec![2, 7, 11] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let g = Chord {
+            notes: vec![2, 7, 11],
+        };
         let filt = build_filtration(&[c, g]);
         // C major simplices at 0.0, G major simplices at 1.0
         // Shared vertex 7 at 0.0
@@ -168,8 +180,12 @@ mod tests {
     #[test]
     fn test_cadence_kills_h1() {
         // Two chords that don't overlap: creates a gap in harmonic space
-        let c = Chord { notes: vec![0, 4, 7] };
-        let fs = Chord { notes: vec![6, 10, 1] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let fs = Chord {
+            notes: vec![6, 10, 1],
+        };
         let before = vec![c, fs];
 
         let cadence = generate_cadence(&before);
@@ -182,7 +198,9 @@ mod tests {
     #[test]
     fn test_cadence_no_hole_no_change() {
         // Single chord: no H₁ holes
-        let c = Chord { notes: vec![0, 4, 7] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
         let cadence = generate_cadence(&[c.clone()]);
         // No H₁ holes, so no additional chords needed
         assert!(cadence.len() >= 1);
@@ -190,9 +208,15 @@ mod tests {
 
     #[test]
     fn test_filtration_ordering() {
-        let c = Chord { notes: vec![0, 4, 7] };
-        let d = Chord { notes: vec![2, 5, 9] };
-        let g = Chord { notes: vec![2, 7, 11] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let d = Chord {
+            notes: vec![2, 5, 9],
+        };
+        let g = Chord {
+            notes: vec![2, 7, 11],
+        };
         let filt = build_filtration(&[c, d, g]);
 
         // Verify all filtration values are finite

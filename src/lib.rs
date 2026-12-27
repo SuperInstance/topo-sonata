@@ -6,12 +6,12 @@
 //! Unresolved tension is literally a topological hole. Genre classification
 //! via Betti numbers.
 
-pub mod simplicial_chord;
-pub mod persistence_tension;
-pub mod genre_betti;
-pub mod filtration_cadence;
-pub mod voice_lead;
 pub mod contrapuntal;
+pub mod filtration_cadence;
+pub mod genre_betti;
+pub mod persistence_tension;
+pub mod simplicial_chord;
+pub mod voice_lead;
 
 use serde::{Deserialize, Serialize};
 
@@ -64,9 +64,9 @@ pub struct Filtration {
 
 // ── Re-exports ──────────────────────────────────────────────────────────────
 
+pub use contrapuntal::{check_counterpoint, check_parallel_fifths, check_parallel_octaves};
+pub use filtration_cadence::{build_filtration, cadence_kills_h1, generate_cadence};
+pub use genre_betti::{classify_genre, genre_betti_fingerprint, Genre};
+pub use persistence_tension::{betti_from_barcodes, betti_numbers, compute_persistence};
 pub use simplicial_chord::{chord_to_simplex, progression_to_complex, voice_leading_distance};
-pub use persistence_tension::{compute_persistence, betti_numbers, betti_from_barcodes};
-pub use genre_betti::{classify_genre, Genre, genre_betti_fingerprint};
-pub use filtration_cadence::{build_filtration, generate_cadence, cadence_kills_h1};
-pub use voice_lead::{vietoris_rips, minimal_voice_leading};
-pub use contrapuntal::{check_parallel_fifths, check_parallel_octaves, check_counterpoint};
+pub use voice_lead::{minimal_voice_leading, vietoris_rips};

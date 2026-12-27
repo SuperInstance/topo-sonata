@@ -146,10 +146,8 @@ pub fn compute_persistence(filtration: &Filtration) -> Vec<PersistenceBarcode> {
 
     // Sort bars within each barcode
     for bc in &mut barcodes {
-        bc.bars.sort_by(|a, b| {
-            a.0.partial_cmp(&b.0)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        bc.bars
+            .sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
     }
 
     barcodes
@@ -261,7 +259,11 @@ mod tests {
         }
         s.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
         s.dedup();
-        let dimension = s.iter().map(|f| f.len().saturating_sub(1)).max().unwrap_or(0);
+        let dimension = s
+            .iter()
+            .map(|f| f.len().saturating_sub(1))
+            .max()
+            .unwrap_or(0);
         SimplicialComplex {
             simplices: s,
             dimension,

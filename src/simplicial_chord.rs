@@ -236,9 +236,7 @@ mod tests {
 
     #[test]
     fn test_dyad_simplex_dimension() {
-        let dyad = Chord {
-            notes: vec![0, 7],
-        };
+        let dyad = Chord { notes: vec![0, 7] };
         let complex = progression_to_complex(&[dyad]);
         assert_eq!(complex.dimension, 1);
         assert_eq!(complex.simplices.len(), 3); // {0}, {7}, {0,7}

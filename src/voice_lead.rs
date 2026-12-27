@@ -57,9 +57,8 @@ pub fn vietoris_rips(chords: &[Chord], epsilon: f64) -> SimplicialComplex {
         let mut subset: Vec<usize> = (0..size).collect();
         loop {
             // Check if this subset forms a clique
-            let is_clique = (0..subset.len()).all(|i| {
-                (i + 1..subset.len()).all(|j| adjacent(subset[i], subset[j]))
-            });
+            let is_clique = (0..subset.len())
+                .all(|i| (i + 1..subset.len()).all(|j| adjacent(subset[i], subset[j])));
             if is_clique {
                 simplices.push(subset.clone());
             }
@@ -71,9 +70,16 @@ pub fn vietoris_rips(chords: &[Chord], epsilon: f64) -> SimplicialComplex {
     }
 
     simplices.sort_unstable();
-    let dimension = simplices.iter().map(|s| s.len().saturating_sub(1)).max().unwrap_or(0);
+    let dimension = simplices
+        .iter()
+        .map(|s| s.len().saturating_sub(1))
+        .max()
+        .unwrap_or(0);
 
-    SimplicialComplex { simplices, dimension }
+    SimplicialComplex {
+        simplices,
+        dimension,
+    }
 }
 
 /// Advance a combination to the next one. Returns false if already the last.
@@ -99,11 +105,7 @@ fn next_combination(comb: &mut Vec<usize>, n: usize) -> bool {
 /// distance) from `start` to `end` using chords from `space`.
 ///
 /// Uses Dijkstra's algorithm.
-pub fn minimal_voice_leading(
-    start: &Chord,
-    end: &Chord,
-    space: &[Chord],
-) -> Vec<(Chord, f64)> {
+pub fn minimal_voice_leading(start: &Chord, end: &Chord, space: &[Chord]) -> Vec<(Chord, f64)> {
     if space.is_empty() {
         let d = voice_leading_distance(start, end);
         return vec![(start.clone(), 0.0), (end.clone(), d)];
@@ -127,7 +129,11 @@ pub fn minimal_voice_leading(
         // Find unvisited vertex with minimum distance
         let u = (0..n)
             .filter(|&i| !visited[i])
-            .min_by(|&a, &b| dist[a].partial_cmp(&dist[b]).unwrap_or(std::cmp::Ordering::Equal))
+            .min_by(|&a, &b| {
+                dist[a]
+                    .partial_cmp(&dist[b])
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
             .unwrap();
 
         visited[u] = true;
@@ -178,8 +184,12 @@ mod tests {
 
     #[test]
     fn test_vietoris_rips_small_epsilon() {
-        let c = Chord { notes: vec![0, 4, 7] };
-        let dm = Chord { notes: vec![2, 5, 9] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let dm = Chord {
+            notes: vec![2, 5, 9],
+        };
         // With small epsilon, only isolated points
         let vr = vietoris_rips(&[c.clone(), dm.clone()], 0.5);
         assert_eq!(vr.simplices.len(), 2); // just two points
@@ -188,8 +198,12 @@ mod tests {
 
     #[test]
     fn test_vietoris_rips_large_epsilon() {
-        let c = Chord { notes: vec![0, 4, 7] };
-        let am = Chord { notes: vec![0, 4, 9] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let am = Chord {
+            notes: vec![0, 4, 9],
+        };
         // Distance between C and Am is 2.0
         let vr = vietoris_rips(&[c, am], 3.0);
         assert!(vr.simplices.len() >= 3); // two points + edge
@@ -198,9 +212,15 @@ mod tests {
 
     #[test]
     fn test_vietoris_rips_triangle() {
-        let c = Chord { notes: vec![0, 4, 7] };
-        let am = Chord { notes: vec![0, 4, 9] };
-        let dm = Chord { notes: vec![2, 5, 9] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let am = Chord {
+            notes: vec![0, 4, 9],
+        };
+        let dm = Chord {
+            notes: vec![2, 5, 9],
+        };
         // C↔Am: 2.0, C↔Dm: larger, Am↔Dm: some distance
         let vr = vietoris_rips(&[c, am, dm], 6.0);
         // With epsilon=6, all pairs should connect → triangle
@@ -209,8 +229,12 @@ mod tests {
 
     #[test]
     fn test_minimal_voice_leading_direct() {
-        let c = Chord { notes: vec![0, 4, 7] };
-        let g = Chord { notes: vec![2, 7, 11] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let g = Chord {
+            notes: vec![2, 7, 11],
+        };
         let path = minimal_voice_leading(&c, &g, &[]);
         assert_eq!(path.len(), 2);
         assert_eq!(path[0].0, c);
@@ -220,9 +244,15 @@ mod tests {
 
     #[test]
     fn test_minimal_voice_leading_via_intermediate() {
-        let c = Chord { notes: vec![0, 4, 7] };
-        let am = Chord { notes: vec![0, 4, 9] };
-        let g = Chord { notes: vec![2, 7, 11] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let am = Chord {
+            notes: vec![0, 4, 9],
+        };
+        let g = Chord {
+            notes: vec![2, 7, 11],
+        };
         let path = minimal_voice_leading(&c, &g, &[am.clone()]);
         // Direct: C→G = 3.0
         // Via Am: C→Am = 2.0, Am→G = ?
@@ -232,10 +262,18 @@ mod tests {
 
     #[test]
     fn test_voice_leading_topology() {
-        let c = Chord { notes: vec![0, 4, 7] };
-        let am = Chord { notes: vec![0, 4, 9] };
-        let dm = Chord { notes: vec![2, 5, 9] };
-        let f = Chord { notes: vec![5, 9, 0] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let am = Chord {
+            notes: vec![0, 4, 9],
+        };
+        let dm = Chord {
+            notes: vec![2, 5, 9],
+        };
+        let f = Chord {
+            notes: vec![5, 9, 0],
+        };
         let betti = voice_leading_topology(&[c, am, dm, f], 3.0);
         // With reasonable epsilon, should be connected → β₀ = 1
         assert_eq!(betti.betti[0], 1);
@@ -249,7 +287,9 @@ mod tests {
 
     #[test]
     fn test_single_point_vr() {
-        let c = Chord { notes: vec![0, 4, 7] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
         let vr = vietoris_rips(&[c], 1.0);
         assert_eq!(vr.simplices.len(), 1); // just the point itself
     }
