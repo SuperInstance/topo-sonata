@@ -9,10 +9,15 @@ use crate::{BettiSequence, Filtration, PersistenceBarcode, SimplicialComplex};
 ///
 /// Uses the standard matrix reduction algorithm on the boundary matrix,
 /// processing simplices in filtration order.
+// Returns no barcodes at all for input that has no meaning: a value missing or
+// NaN, a simplex listed twice, or a face that is absent or later than its coface.
 pub fn compute_persistence(filtration: &Filtration) -> Vec<PersistenceBarcode> {
     let simplices = &filtration.complex.simplices;
     let values = &filtration.values;
     let n = simplices.len();
+    if values.len() != n || values.iter().any(|v| v.is_nan()) {
+        return Vec::new();
+    }
     if n == 0 {
         return vec![
             PersistenceBarcode {
@@ -48,6 +53,9 @@ pub fn compute_persistence(filtration: &Filtration) -> Vec<PersistenceBarcode> {
     for (idx, s) in simplices.iter().enumerate() {
         simplex_to_idx.insert(s.clone(), idx);
     }
+    if simplex_to_idx.len() != n {
+        return Vec::new();
+    }
 
     // Map from original simplex index to position in filtration order
     let mut pos_in_order = vec![0usize; n];
@@ -66,9 +74,11 @@ pub fn compute_persistence(filtration: &Filtration) -> Vec<PersistenceBarcode> {
         for i in 0..simplex.len() {
             let mut face: Vec<usize> = simplex.clone();
             face.remove(i);
-            if let Some(&face_orig_idx) = simplex_to_idx.get(&face) {
-                let row_pos = pos_in_order[face_orig_idx];
-                reduced[col_pos].push(row_pos);
+            match simplex_to_idx.get(&face) {
+                Some(&idx) if pos_in_order[idx] < col_pos => {
+                    reduced[col_pos].push(pos_in_order[idx]);
+                }
+                _ => return Vec::new(),
             }
         }
         reduced[col_pos].sort_unstable();
@@ -107,7 +117,13 @@ pub fn compute_persistence(filtration: &Filtration) -> Vec<PersistenceBarcode> {
     // A column j with low[j] = None is a positive (creator) simplex.
     //   If it is NOT used as a low value by any other column, it creates an
     //   infinite H_d bar.
-    let max_dim = filtration.complex.dimension;
+    // From the simplices, not the `dimension` field, which the caller can set.
+    let max_dim = simplices
+        .iter()
+        .map(Vec::len)
+        .max()
+        .unwrap_or(0)
+        .saturating_sub(1);
     let mut barcodes: Vec<PersistenceBarcode> = (0..=max_dim)
         .map(|d| PersistenceBarcode {
             dimension: d,
@@ -146,10 +162,8 @@ pub fn compute_persistence(filtration: &Filtration) -> Vec<PersistenceBarcode> {
 
     // Sort bars within each barcode
     for bc in &mut barcodes {
-        bc.bars.sort_by(|a, b| {
-            a.0.partial_cmp(&b.0)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        bc.bars
+            .sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
     }
 
     barcodes
@@ -261,7 +275,11 @@ mod tests {
         }
         s.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
         s.dedup();
-        let dimension = s.iter().map(|f| f.len().saturating_sub(1)).max().unwrap_or(0);
+        let dimension = s
+            .iter()
+            .map(|f| f.len().saturating_sub(1))
+            .max()
+            .unwrap_or(0);
         SimplicialComplex {
             simplices: s,
             dimension,

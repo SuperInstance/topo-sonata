@@ -1,20 +1,14 @@
-//! Cadences that provably kill specific homology classes.
+//! Filtrations of chord progressions, and a simple cadence.
 //!
-//! A **perfect authentic cadence** in topological terms is a map that sends
-//! H₁ → 0 — it fills every 1-dimensional hole in the harmonic space.
-//!
-//! The idea: a cadence adds simplices (chords) to the complex that fill the
-//! loops. The V→I progression in major keys adds the leading tone resolution
-//! that closes the gap in the circle of fifths.
+//! A cadence here is one added chord. Adding a chord does not in general remove
+//! a loop; use `cadence_kills_h1` to check.
 
 use crate::persistence_tension::betti_numbers;
 use crate::simplicial_chord::progression_to_complex;
 use crate::{Chord, Filtration, SimplicialComplex};
 
-/// Build a filtration from a chord progression using voice-leading distances.
-///
-/// Each chord is assigned a filtration value based on its cumulative
-/// voice-leading distance from the first chord.
+/// Build a filtration from a chord progression. A simplex gets the index of the
+/// first chord that contains it.
 pub fn build_filtration(chords: &[Chord]) -> Filtration {
     if chords.is_empty() {
         return Filtration {
@@ -39,7 +33,7 @@ pub fn build_filtration(chords: &[Chord]) -> Filtration {
         for (chord_idx, chord) in chords.iter().enumerate() {
             let contains_all = simplex_pcs
                 .iter()
-                .all(|pc| chord.notes.contains(pc));
+                .all(|pc| chord.notes.iter().any(|n| n % 12 == *pc));
             if contains_all {
                 let val = chord_idx as f64;
                 if val < values[simp_idx] {
@@ -54,7 +48,7 @@ pub fn build_filtration(chords: &[Chord]) -> Filtration {
             let mut latest: f64 = 0.0;
             for &pc in &simplex_pcs {
                 for (chord_idx, chord) in chords.iter().enumerate() {
-                    if chord.notes.contains(&pc) {
+                    if chord.notes.iter().any(|n| n % 12 == pc) {
                         latest = latest.max(chord_idx as f64);
                         break;
                     }
@@ -74,10 +68,8 @@ pub fn build_filtration(chords: &[Chord]) -> Filtration {
     Filtration { complex, values }
 }
 
-/// Generate a cadence that resolves harmonic tension.
-///
-/// Given a chord progression, appends resolution chords that fill holes.
-/// Returns the extended progression.
+/// When the progression has a loop (H1), appends the last chord moved down one
+/// semitone. This is not guaranteed to remove the loop.
 pub fn generate_cadence(chords: &[Chord]) -> Vec<Chord> {
     let mut result = chords.to_vec();
     if chords.is_empty() {
@@ -125,8 +117,16 @@ pub fn cadence_kills_h1(before: &[Chord], after: &[Chord]) -> bool {
     let complex_after = progression_to_complex(after);
     let betti_after = betti_numbers(&complex_after);
 
-    let h1_before = if betti_before.betti.len() > 1 { betti_before.betti[1] } else { 0 };
-    let h1_after = if betti_after.betti.len() > 1 { betti_after.betti[1] } else { 0 };
+    let h1_before = if betti_before.betti.len() > 1 {
+        betti_before.betti[1]
+    } else {
+        0
+    };
+    let h1_after = if betti_after.betti.len() > 1 {
+        betti_after.betti[1]
+    } else {
+        0
+    };
 
     h1_after < h1_before
 }
@@ -137,7 +137,9 @@ mod tests {
 
     #[test]
     fn test_build_filtration_single_chord() {
-        let c = Chord { notes: vec![0, 4, 7] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
         let filt = build_filtration(&[c]);
         assert!(filt.values.iter().all(|&v| v == 0.0));
         assert_eq!(filt.complex.simplices.len(), 7);
@@ -145,12 +147,16 @@ mod tests {
 
     #[test]
     fn test_build_filtration_two_chords() {
-        let c = Chord { notes: vec![0, 4, 7] };
-        let g = Chord { notes: vec![2, 7, 11] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let g = Chord {
+            notes: vec![2, 7, 11],
+        };
         let filt = build_filtration(&[c, g]);
         // C major simplices at 0.0, G major simplices at 1.0
         // Shared vertex 7 at 0.0
-        assert!(filt.values.len() > 0);
+        assert!(!filt.values.is_empty());
     }
 
     #[test]
@@ -168,8 +174,12 @@ mod tests {
     #[test]
     fn test_cadence_kills_h1() {
         // Two chords that don't overlap: creates a gap in harmonic space
-        let c = Chord { notes: vec![0, 4, 7] };
-        let fs = Chord { notes: vec![6, 10, 1] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let fs = Chord {
+            notes: vec![6, 10, 1],
+        };
         let before = vec![c, fs];
 
         let cadence = generate_cadence(&before);
@@ -182,17 +192,25 @@ mod tests {
     #[test]
     fn test_cadence_no_hole_no_change() {
         // Single chord: no H₁ holes
-        let c = Chord { notes: vec![0, 4, 7] };
-        let cadence = generate_cadence(&[c.clone()]);
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let cadence = generate_cadence(std::slice::from_ref(&c));
         // No H₁ holes, so no additional chords needed
         assert!(cadence.len() >= 1);
     }
 
     #[test]
     fn test_filtration_ordering() {
-        let c = Chord { notes: vec![0, 4, 7] };
-        let d = Chord { notes: vec![2, 5, 9] };
-        let g = Chord { notes: vec![2, 7, 11] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let d = Chord {
+            notes: vec![2, 5, 9],
+        };
+        let g = Chord {
+            notes: vec![2, 7, 11],
+        };
         let filt = build_filtration(&[c, d, g]);
 
         // Verify all filtration values are finite

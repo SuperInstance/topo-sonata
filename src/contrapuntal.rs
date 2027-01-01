@@ -28,8 +28,8 @@ pub fn chord_intervals(chord: &Chord) -> Vec<VoiceInterval> {
     let notes = &chord.notes;
     for i in 0..notes.len() {
         for j in (i + 1)..notes.len() {
-            let lower = notes[i];
-            let upper = notes[j];
+            let lower = notes[i].min(notes[j]);
+            let upper = notes[i].max(notes[j]);
             let interval = (upper - lower) % 12;
             intervals.push(VoiceInterval {
                 upper,
@@ -55,32 +55,29 @@ pub fn check_parallel_octaves(chord_a: &Chord, chord_b: &Chord) -> bool {
 }
 
 /// Check for any parallel interval of a specific size between two chords.
+// The position in `notes` is the voice: note `i` of `chord_a` moves to note `i`
+// of `chord_b`. Parallel means one pair of voices holds the interval in both
+// chords and both move in the same direction, the same voice staying on top.
+// Extra voices in the longer chord are ignored. Use MIDI note numbers: with
+// bare pitch classes the register, and so the direction, is not known.
 fn check_parallel_interval(chord_a: &Chord, chord_b: &Chord, target_interval: u32) -> bool {
-    let intervals_a = chord_intervals(chord_a);
-    let intervals_b = chord_intervals(chord_b);
-
-    for ia in &intervals_a {
-        if ia.interval != target_interval {
-            continue;
-        }
-        for ib in &intervals_b {
-            if ib.interval != target_interval {
-                continue;
-            }
-            // Parallel if both voices moved (not static) and maintained the interval
-            let diff_upper = (ib.upper as i32 - ia.upper as i32).abs();
-            let diff_lower = (ib.lower as i32 - ia.lower as i32).abs();
-            if diff_upper > 0 && diff_lower > 0 {
-                return true;
-            }
-        }
-    }
-    false
+    let voices: Vec<(i64, i64)> = chord_a
+        .notes
+        .iter()
+        .zip(&chord_b.notes)
+        .map(|(&a, &b)| (i64::from(a), i64::from(b)))
+        .collect();
+    let holds = |d: i64| d.unsigned_abs() % 12 == u64::from(target_interval);
+    voices.iter().enumerate().any(|(i, &(a0, b0))| {
+        voices[i + 1..].iter().any(|&(a1, b1)| {
+            let (before, after) = (a1 - a0, b1 - b0);
+            let same_side = before == 0 || after == 0 || before.signum() == after.signum();
+            let (m0, m1) = (b0 - a0, b1 - a1);
+            holds(before) && holds(after) && same_side && m0 != 0 && m0.signum() == m1.signum()
+        })
+    })
 }
 
-/// Full counterpoint check between two consecutive chords.
-///
-/// Returns a list of violations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CounterpointViolation {
     ParallelFifths,
@@ -128,7 +125,9 @@ mod tests {
 
     #[test]
     fn test_chord_intervals_c_major() {
-        let c = Chord { notes: vec![0, 4, 7] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
         let intervals = chord_intervals(&c);
         assert_eq!(intervals.len(), 3);
         assert!(intervals.iter().any(|i| i.interval == 4));
@@ -145,8 +144,12 @@ mod tests {
 
     #[test]
     fn test_no_parallel_fifths() {
-        let c = Chord { notes: vec![0, 4, 7] };
-        let am = Chord { notes: vec![0, 4, 9] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let am = Chord {
+            notes: vec![0, 4, 9],
+        };
         assert!(!check_parallel_fifths(&c, &am));
     }
 
@@ -165,8 +168,12 @@ mod tests {
 
     #[test]
     fn test_check_counterpoint_clean() {
-        let c = Chord { notes: vec![0, 4, 7] };
-        let f = Chord { notes: vec![0, 5, 9] };
+        let c = Chord {
+            notes: vec![0, 4, 7],
+        };
+        let f = Chord {
+            notes: vec![0, 5, 9],
+        };
         let violations = check_counterpoint(&c, &f);
         assert!(violations.is_empty() || violations.len() < 3);
     }
@@ -187,15 +194,14 @@ mod tests {
             Chord { notes: vec![4, 7] },
         ];
         let results = check_progression(&chords);
-        assert!(results.iter().any(|(i, v)| *i == 0 && v.contains(&CounterpointViolation::ParallelFifths)));
+        assert!(results
+            .iter()
+            .any(|(i, v)| *i == 0 && v.contains(&CounterpointViolation::ParallelFifths)));
     }
 
     #[test]
     fn test_cocycle_violations_count() {
-        let chords = vec![
-            Chord { notes: vec![0, 7] },
-            Chord { notes: vec![2, 9] },
-        ];
+        let chords = vec![Chord { notes: vec![0, 7] }, Chord { notes: vec![2, 9] }];
         let count = cocycle_violations(&chords);
         assert!(count >= 1);
     }
@@ -203,8 +209,12 @@ mod tests {
     #[test]
     fn test_clean_progression_zero_violations() {
         let chords = vec![
-            Chord { notes: vec![0, 4, 7] },
-            Chord { notes: vec![0, 4, 9] },
+            Chord {
+                notes: vec![0, 4, 7],
+            },
+            Chord {
+                notes: vec![0, 4, 9],
+            },
         ];
         let violations = cocycle_violations(&chords);
         assert_eq!(violations, 0);

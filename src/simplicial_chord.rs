@@ -21,7 +21,10 @@ pub fn normalise_chord(notes: &[u32]) -> Vec<u32> {
 ///
 /// Pitch classes (0–11) serve directly as vertex indices.
 pub fn chord_to_simplex(chord: &Chord) -> Vec<usize> {
-    chord.notes.iter().map(|&pc| pc as usize).collect()
+    normalise_chord(&chord.notes)
+        .into_iter()
+        .map(|pc| pc as usize)
+        .collect()
 }
 
 /// Voice-leading distance between two chords (minimal total semitone movement).
@@ -31,30 +34,28 @@ pub fn chord_to_simplex(chord: &Chord) -> Vec<usize> {
 pub fn voice_leading_distance(a: &Chord, b: &Chord) -> f64 {
     let na = normalise_chord(&a.notes);
     let nb = normalise_chord(&b.notes);
+    if na.is_empty() != nb.is_empty() {
+        return f64::INFINITY;
+    }
 
+    // At most 12 pitch classes, so a table over subsets is small. Trying every
+    // permutation would take 479 million steps for two full chords.
     let n = na.len().max(nb.len());
     let padded_a = pad_chord(&na, n);
     let padded_b = pad_chord(&nb, n);
-
-    let mut best = f64::INFINITY;
-    let mut perm: Vec<usize> = (0..n).collect();
-    loop {
-        let dist: f64 = perm
-            .iter()
-            .enumerate()
-            .map(|(i, &j)| pc_distance(padded_a[i], padded_b[j]))
-            .sum();
-        if dist < best {
-            best = dist;
-        }
-        if !next_permutation(&mut perm) {
-            break;
+    let mut best = vec![f64::INFINITY; 1 << n];
+    best[0] = 0.0;
+    for used in 0..best.len() {
+        let i = used.count_ones() as usize;
+        for j in (0..n).filter(|j| used & (1 << j) == 0) {
+            let d = best[used] + pc_distance(padded_a[i], padded_b[j]);
+            let next = used | (1 << j);
+            best[next] = best[next].min(d);
         }
     }
-    best
+    best[(1 << n) - 1]
 }
 
-/// Pad a chord to size `n` by repeating the last note.
 fn pad_chord(notes: &[u32], n: usize) -> Vec<u32> {
     if notes.is_empty() {
         return vec![0; n];
@@ -73,28 +74,6 @@ fn pc_distance(a: u32, b: u32) -> f64 {
     d as f64
 }
 
-/// Next lexicographic permutation in place. Returns false if already last.
-fn next_permutation(arr: &mut [usize]) -> bool {
-    let n = arr.len();
-    if n < 2 {
-        return false;
-    }
-    let mut i = n - 2;
-    while arr[i] >= arr[i + 1] {
-        if i == 0 {
-            return false;
-        }
-        i -= 1;
-    }
-    let mut j = n - 1;
-    while arr[j] <= arr[i] {
-        j -= 1;
-    }
-    arr.swap(i, j);
-    arr[i + 1..].reverse();
-    true
-}
-
 /// Build a simplicial complex from a chord progression.
 ///
 /// Each chord becomes a maximal simplex. All subsets are included
@@ -104,7 +83,7 @@ pub fn progression_to_complex(chords: &[Chord]) -> SimplicialComplex {
     let mut simplices: Vec<Vec<usize>> = Vec::new();
 
     for chord in chords {
-        let vertices: Vec<usize> = chord.notes.iter().map(|&pc| pc as usize).collect();
+        let vertices = chord_to_simplex(chord);
         add_all_faces(&vertices, &mut simplices);
     }
 
@@ -142,6 +121,28 @@ fn add_all_faces(vertices: &[usize], simplices: &mut Vec<Vec<usize>>) {
         face.sort_unstable();
         simplices.push(face);
     }
+}
+
+#[cfg(test)]
+fn next_permutation(arr: &mut [usize]) -> bool {
+    let n = arr.len();
+    if n < 2 {
+        return false;
+    }
+    let mut i = n - 2;
+    while arr[i] >= arr[i + 1] {
+        if i == 0 {
+            return false;
+        }
+        i -= 1;
+    }
+    let mut j = n - 1;
+    while arr[j] <= arr[i] {
+        j -= 1;
+    }
+    arr.swap(i, j);
+    arr[i + 1..].reverse();
+    true
 }
 
 #[cfg(test)]
@@ -236,9 +237,7 @@ mod tests {
 
     #[test]
     fn test_dyad_simplex_dimension() {
-        let dyad = Chord {
-            notes: vec![0, 7],
-        };
+        let dyad = Chord { notes: vec![0, 7] };
         let complex = progression_to_complex(&[dyad]);
         assert_eq!(complex.dimension, 1);
         assert_eq!(complex.simplices.len(), 3); // {0}, {7}, {0,7}

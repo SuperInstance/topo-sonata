@@ -1,6 +1,6 @@
 [package]
 name = "topo-sonata"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Musical compositions as simplicial complexes — persistent homology detects harmonic holes, genre classification via Betti numbers"
 license = "MIT"
