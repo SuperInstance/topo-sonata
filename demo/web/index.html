@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The shape of a chord progression · topo-sonata</title>
+<meta name="description" content="Play chords and watch loops appear and fill. Runs the topo-sonata Rust crate in your browser.">
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#f4f6f5;--panel:#fff;--ink:#15211f;--soft:#56645f;--line:#d3dbd7;--sea:#0b6b63;--warn:#9a3b12;--sel:#e3efec;--c1:#2a78d6;--c2:#eb6834;--c3:#1baf7a}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1716;--panel:#16211f;--ink:#e6eeeb;--soft:#9db0aa;--line:#2b3a37;--sea:#5cc9bb;--warn:#f0a07a;--sel:#1e302d;--c1:#3987e5;--c2:#d95926;--c3:#199e70}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:28px;line-height:1.2;margin:0 0 8px;text-wrap:balance}
+h2{font-size:18px;margin:0 0 12px}
+p{max-width:65ch;margin:0 0 12px}
+a{color:var(--sea)}
+.soft{color:var(--soft)}
+label{display:block;font-size:14px}
+b,td,output{font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--sea)}
+input[type=range]:focus-visible{outline-offset:-2px}
+select,input[type=number]{font:inherit;min-height:44px;padding:0 8px;color:inherit;background:var(--panel);border:1px solid var(--soft);border-radius:6px}
+select{width:100%}
+button{font:inherit;min-height:44px;padding:0 16px;border:1px solid var(--sea);border-radius:6px;background:var(--sea);color:var(--bg);cursor:pointer}
+button.plain{background:none;color:var(--sea)}
+:focus-visible{outline:3px solid var(--sea);outline-offset:2px}
+.controls{display:grid;gap:12px 24px;align-items:end;margin:24px 0;padding:16px 0;border-block:1px solid var(--line)}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+.cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:32px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{font-size:14px;font-weight:600;color:var(--soft)}
+td small,th small{display:block;color:var(--soft);font-weight:400}
+.key{display:inline-block;width:20px;height:0;border-top:4px solid;margin-right:8px;vertical-align:middle}
+.end{margin-top:32px}
+#error{color:var(--warn)}
+@media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}.controls{grid-template-columns:1fr!important}}
+.controls{grid-template-columns:auto minmax(0,1fr) minmax(0,1fr)}
+#wheel{display:block;width:100%;max-width:520px;height:auto;margin:0 auto}
+#wheel .tri{fill:var(--c1);opacity:.16}
+#wheel .tri.new{opacity:.45}
+#wheel .pair{stroke:var(--soft);stroke-width:1.2}
+#wheel .pair.new{stroke:var(--c1);stroke-width:3}
+#wheel circle{fill:var(--panel);stroke:var(--soft);stroke-width:1.2}
+#wheel .on circle{fill:var(--sel);stroke:var(--sea)}
+#wheel .new circle{fill:var(--sea)}
+#wheel text{font:600 13px system-ui,sans-serif;text-anchor:middle;fill:var(--soft)}
+#wheel .on text{fill:var(--ink)}
+#wheel .new text{fill:var(--bg)}
+#chords{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0 0 16px;padding:0}
+#chords button{min-width:48px;padding:0 12px;border-color:var(--line);background:var(--panel);color:var(--ink)}
+#chords .later button{color:var(--soft)}
+#chords [aria-current]{background:var(--sea);color:var(--bg);border-color:var(--sea)}
+#bars{display:block;width:100%;height:auto}
+#bars text{font:12px system-ui,sans-serif;fill:var(--soft)}
+#bars .bar{fill:var(--c1)}
+#bars .now{stroke:var(--sea);stroke-width:2}
+.add{grid-template-columns:1fr 1fr auto auto;display:grid;gap:12px;align-items:end;margin-top:16px}
+@media(max-width:800px){.add{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>The shape of a chord progression</h1>
+<p>Each chord joins its notes on a circle of twelve. Two notes make a line, three make a filled triangle. Play the chords in order, and sometimes they join up in a ring that no chord fills: a loop.</p>
+<p id="error" role="alert"></p>
+<div class="controls">
+<button id="play">Play</button>
+<label for="song">Progression<select id="song"></select></label>
+<label for="step">Chord <b id="stepv">1</b> of <b id="stepn">1</b><input id="step" type="range" min="1" max="1" value="1"></label>
+</div>
+<div class="cols">
+<section aria-labelledby="wh">
+<h2 id="wh">Notes joined so far</h2>
+<svg id="wheel" viewBox="0 0 400 400" role="img" aria-labelledby="wh"></svg>
+<p class="soft">The picture is flat, so some triangles only cross on the page. The crate goes by shared notes, not by what overlaps here.</p>
+</section>
+<section aria-labelledby="sh">
+<h2 id="sh">What the crate counts</h2>
+<table aria-live="polite">
+<tbody>
+<tr><th scope="row">Pieces<small>groups of notes not joined to each other</small></th><td id="pieces"></td></tr>
+<tr><th scope="row">Loops<small>rings of notes that nothing fills</small></th><td id="loops"></td></tr>
+<tr><th scope="row">Hollows<small>closed skins with nothing inside</small></th><td id="hollows"></td></tr>
+</tbody>
+</table>
+<p id="caption" style="margin-top:16px"></p>
+<h2>How long each loop lasts</h2>
+<svg id="bars" role="img" aria-label=""></svg>
+<p id="nobars" class="soft">No loop appears in this progression.</p>
+</section>
+</div>
+<section aria-labelledby="ch">
+<h2 id="ch" class="end">The chords</h2>
+<ol id="chords"></ol>
+<div class="add">
+<label for="root">Note<select id="root"></select></label>
+<label for="kind">Kind<select id="kind"></select></label>
+<button id="add" class="plain">Add chord</button>
+<button id="drop" class="plain">Remove last</button>
+</div>
+</section>
+<h2 class="end">What is running</h2>
+<p>The Rust crate <a href="https://github.com/SuperInstance/topo-sonata">topo-sonata</a>, compiled to WebAssembly. <a href="https://github.com/SuperInstance/topo-sonata/blob/main/demo/src/lib.rs">The code that follows the progression</a> is short enough to copy. The counts are exact. Hearing a loop as unresolved tension is the crate's idea, not something anyone has measured.</p>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const svg = (tag, attrs, text) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+let wasm;
+// Sends one question to the Rust code and reads back the answer, both as JSON.
+function ask(question) {
+  const bytes = new TextEncoder().encode(JSON.stringify(question));
+  const p = wasm.room(bytes.length);
+  new Uint8Array(wasm.memory.buffer, p, bytes.length).set(bytes);
+  const r = wasm.run(p, bytes.length);
+  const n = new DataView(wasm.memory.buffer).getUint32(r, true);
+  const out = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, r + 4, n));
+  wasm.give_back(r, n + 4);
+  return JSON.parse(out);
+}
+const NOTES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const KINDS = {
+  "": {"name": "major", "steps": [0, 4, 7]}, "m": {"name": "minor", "steps": [0, 3, 7]},
+  "7": {"name": "seventh", "steps": [0, 4, 7, 10]}, "dim": {"name": "diminished", "steps": [0, 3, 6]},
+  "aug": {"name": "augmented", "steps": [0, 4, 8]}, "13": {"name": "every note of its major scale", "steps": [0, 2, 4, 5, 7, 9, 11]}
+};
+const SONGS = {
+  "ring": {"name": "The seven chords of C major", "says": "Each chord shares two notes with the next, so they form a strip. The sixth, F, reaches back to C where the strip began, and a loop appears.", "chords": "C Em G Bdim Dm F Am"},
+  "filled": {"name": "The same seven, then one wide chord", "says": "The last chord holds all seven notes at once, so nothing is left empty and the loop is gone.", "chords": "C Em G Bdim Dm F Am C13"},
+  "pop": {"name": "C, G, A minor, F", "says": "The four most used chords in pop never close a ring: no loops at any point.", "chords": "C G Am F"},
+  "blues": {"name": "Twelve-bar blues in C", "says": "Three seventh chords. The loop closes when the third one arrives, in bar nine.", "chords": "C7 C7 C7 C7 F7 F7 C7 C7 G7 F7 C7 G7"},
+  "all": {"name": "All 24 major and minor chords", "says": "Together they make one piece, two loops and one hollow: the surface of a doughnut. Music theorists know this shape as the Tonnetz.", "chords": "C Am F Dm B♭ Gm E♭ Cm A♭ Fm C♯ B♭m F♯ E♭m B A♭m E C♯m A F♯m D Bm G Em"}
+};
+let chords = [], r, timer, sound;
+const parse = c => { const n = NOTES.filter(n => c.startsWith(n)).sort((a, b) => b.length - a.length)[0]; return { name: c, notes: KINDS[c.slice(n.length)].steps.map(s => (NOTES.indexOf(n) + s) % 12) }; };
+const spot = (n, d = 160) => [200 + d * Math.sin(n * Math.PI / 6), 200 - d * Math.cos(n * Math.PI / 6)];
+
+function change(at) {
+  r = ask({ chords: chords.map(c => c.notes) });
+  $('stepn').textContent = chords.length; $('step').max = Math.max(1, chords.length); $('step').value = at;
+  $('drop').disabled = chords.length < 2; $('add').disabled = chords.length >= 48; draw();
+}
+function draw() {
+  const now = +$('step').value - 1; $('stepv').textContent = now + 1;
+  const w = $('wheel'), seen = p => p.born <= now, cls = (base, p) => base + (p.notes.every(n => chords[now].notes.includes(n)) ? ' new' : '');
+  w.replaceChildren(...r.triples.filter(seen).map(t => svg('polygon', { class: cls('tri', t), points: t.notes.map(n => spot(n).join()).join(' ') })),
+    ...r.pairs.filter(seen).map(p => { const [a, b] = p.notes.map(n => spot(n)); return svg('line', { class: cls('pair', p), x1: a[0], y1: a[1], x2: b[0], y2: b[1] }); }),
+    ...NOTES.map((name, n) => { const g = svg('g', { class: cls(r.notes.some(p => p.notes[0] === n && seen(p)) ? 'on' : '', { notes: [n] }) }), [x, y] = spot(n); g.append(svg('circle', { cx: x, cy: y, r: 20 }), svg('text', { x, y: y + 4.5 }, name)); return g; }));
+  for (const k of ['pieces', 'loops', 'hollows']) $(k).textContent = r.steps[now][k];
+  $('chords').replaceChildren(...chords.map((c, i) => { const li = el('li', null, i > now ? 'later' : ''), b = el('button', c.name); b.onclick = () => { stop(); $('step').value = i + 1; draw(); hear(c); $('chords').children[i].firstChild.focus(); }; if (i === now) b.setAttribute('aria-current', 'step'); li.append(b); return li; }));
+  const n = chords.length, W = 400, left = 8, unit = (W - 16) / n, rows = r.loops.length, b = $('bars'); b.style.display = rows ? '' : 'none'; $('nobars').style.display = rows ? 'none' : '';
+  const H = rows * 18 + 34; b.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  b.setAttribute('aria-label', r.loops.map((l, i) => `Loop ${i + 1}: appears at chord ${l.born + 1}, ${l.died == null ? 'stays to the end' : 'filled by chord ' + (l.died + 1)}.`).join(' '));
+  b.replaceChildren(...r.loops.map((l, i) => { const t = svg('rect', { class: 'bar', x: left + l.born * unit, y: 6 + i * 18, width: Math.max(4, ((l.died ?? n) - l.born) * unit - 2), height: 10, rx: 3 }); t.append(svg('title', {}, `Appears at chord ${l.born + 1}, ${l.died == null ? 'stays to the end' : 'filled by chord ' + (l.died + 1)}`)); return t; }),
+    svg('line', { class: 'now', x1: left + (now + .5) * unit, x2: left + (now + .5) * unit, y1: 0, y2: H - 20 }), svg('text', { x: left, y: H - 4 }, 'first chord'), svg('text', { x: W - 8, y: H - 4, 'text-anchor': 'end' }, 'last chord'));
+}
+function hear(c) { // soft organ-like tones, started only by a click
+  sound ??= new AudioContext(); sound.resume(); const t = sound.currentTime, out = sound.createGain(); out.connect(sound.destination);
+  out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(.5 / (c.notes.length + 1), t + .03); out.gain.exponentialRampToValueAtTime(.001, t + .8);
+  for (const n of c.notes) { const o = sound.createOscillator(); o.type = 'triangle'; o.frequency.value = 261.63 * 2 ** (n / 12); o.connect(out); o.start(t); o.stop(t + .85); }
+}
+function stop() { clearInterval(timer); timer = 0; $('play').textContent = 'Play'; }
+$('play').onclick = () => {
+  if (timer) return stop();
+  if (+$('step').value >= chords.length) $('step').value = 1;
+  $('play').textContent = 'Pause'; draw(); hear(chords[$('step').value - 1]);
+  timer = setInterval(() => { if (+$('step').value >= chords.length) return stop(); $('step').value = +$('step').value + 1; draw(); hear(chords[$('step').value - 1]); }, 850);
+};
+$('step').oninput = () => { stop(); draw(); };
+$('song').oninput = () => { stop(); const s = SONGS[$('song').value]; chords = s.chords.split(' ').map(parse); $('caption').textContent = s.says; change(chords.length); };
+$('add').onclick = () => { stop(); const c = parse(NOTES[$('root').value] + $('kind').value); chords.push(c); $('caption').textContent = ''; change(chords.length); hear(c); };
+$('drop').onclick = () => { stop(); chords.pop(); $('caption').textContent = ''; change(chords.length); };
+function start() {
+  const fill = (id, list) => $(id).append(...list.map(([v, t]) => { const o = el('option', t); o.value = v; return o; }));
+  fill('song', Object.entries(SONGS).map(([k, s]) => [k, s.name])); fill('root', NOTES.map((n, i) => [i, n])); fill('kind', Object.entries(KINDS).map(([k, v]) => [k, v.name]));
+  $('kind').value = ''; $('song').oninput();
+}
+try {
+  const code = await fetch('demo.wasm');
+  if (!code.ok) throw Error('demo.wasm');
+  wasm = (await WebAssembly.instantiate(await code.arrayBuffer())).instance.exports;
+  start();
+} catch (e) { $('error').textContent = 'The demo could not load. Reload the page to try again.'; console.error(e); }
+</script>
+</body>
+</html>

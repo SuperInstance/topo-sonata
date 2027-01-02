@@ -17,6 +17,9 @@ Music has topology. A chord progression traces a path through harmonic space. Wh
 
 **Long bar = persistent dissonance.**
 
+The [demo](demo/) is a page where you play chords and watch loops appear and fill, and a short
+program to copy.
+
 ## Modules
 
 ### `simplicial_chord` — Chords as Simplices
